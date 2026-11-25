@@ -1,0 +1,15 @@
+# Private keys
+*_private.pem
+
+# Local secrets
+.env
+.env.*
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# macOS
+.DS_Store
