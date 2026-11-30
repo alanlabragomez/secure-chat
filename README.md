@@ -4,9 +4,9 @@ This project sends encrypted and signed chat messages through a TCP relay.
 Clients handle encryption, signing, verification, and decryption. The relay
 looks up public keys and forwards encrypted packets.
 
-The client, crypto module, and local tests are ready. The relay is still a
-scaffold. You can run the local tests now and try the three-client demo once
-the relay is implemented.
+The relay reads only the `type`, `from`, and `to` fields. It never holds a
+private key or an AES key, and it logs every packet it relays so you can see
+that it only handles base64 ciphertext.
 
 ## Setup
 
@@ -35,9 +35,33 @@ client and server commands below.
 The local tests cover a valid message, modified fields, wrong sender and
 recipient keys, encrypted private key storage, replay, and TCP framing.
 
+## Run the relay
+
+In one terminal in the project folder:
+
+```bash
+python server.py --log-file relay.log
+```
+
+The relay listens on `127.0.0.1:8001` by default. Use `--host` and `--port` to
+change that (for example `--host 0.0.0.0` to accept clients from other
+machines). `--log-file` is optional. It saves the console log plus a full JSON
+copy of every relayed packet. Press Ctrl+C to stop the relay.
+
+Each relayed message is logged like this. Only routing fields and base64 data
+are visible:
+
+```text
+RELAY from=Alice to=Bob delivered_to=Bob message_number=1 timestamp=1796000076
+    ciphertext:        ZXWhjHKfWMDK7EYWUh6HXvfGVhfEysICHLaMYyICDgXp9fgn
+    nonce:             53tYuZy0j5YDntVu
+    encrypted_aes_key: UI8FLOLMTz1mRVgwC5ml5CCNvGg4m3EsUDx5PxN5a5UiHwiR... (344 chars)
+    signature:         cynC46Y5adzmNxUT3QuM6eqyLHMZJXLol7I60XcrSwhN1t5j... (344 chars)
+```
+
 ## Run the clients
 
-After the relay is running on port 8001, open three terminals in the project
+After the relay is running, open three more terminals in the project
 folder. On macOS or Linux, run `source .venv/bin/activate` in each terminal.
 On Windows PowerShell, replace `python` below with `.\.venv\Scripts\python.exe`.
 Run one client command per terminal.
@@ -56,6 +80,35 @@ other person's `/fingerprint` output directly before typing `yes`. Then Alice
 can send `/msg Bob Hello Bob`. Use `/help` for commands and `/quit` to exit.
 
 Local keys and message counters live under `keys/`, which Git ignores.
+
+## Attack demonstrations (malicious relay)
+
+Start the relay with `--malicious` instead:
+
+```bash
+python server.py --malicious --log-file relay.log
+```
+
+The relay then reads commands typed into its own terminal. Each command
+changes only the next chat message. Before you start, make sure every client
+has trusted the others' keys: Alice and Bob run `/key` for each other, and
+Carol runs `/key Alice`. After typing a command in the relay terminal, have
+Alice send `/msg Bob <text>`.
+
+| Relay command | What the relay does | Client result |
+| --- | --- | --- |
+| `flip` | Flips one byte of the ciphertext | Bob: `[Rejected] Signature verification failed.` |
+| `recipient Carol` | Changes the signed `to` field to Carol and delivers it to Carol | Carol: `[Rejected] Signature verification failed.` |
+| `number` | Adds 1000 to the signed message number | Bob: `[Rejected] Signature verification failed.` |
+| `number 1` | Sets the message number to 1, which Bob has already seen | Bob: `[Rejected] Replay rejected: message number was already reached.` |
+| `misroute Carol` | Delivers Bob's message to Carol without changing it | Carol: `[Rejected] Message was addressed to a different recipient.` |
+| `replay` | Resends the last normal message right away (no `/msg` needed) | Bob: `[Rejected] Replay rejected: message number was already reached.` |
+
+A misrouted message cannot be read by Carol either way: its AES key is
+encrypted for Bob's private key. `status` shows the armed attack, `clear`
+disarms it, and `help` lists the commands. A rejected message is never
+displayed and never advances the receiver's message counter, so normal
+messages keep working afterward.
 
 ## Relay protocol
 
@@ -97,13 +150,8 @@ The relay can see routing information, timing, and message sizes.
 
 ## Remaining work
 
-- Relay owner: Implement the threaded server in `server.py`, including
-  registration, public-key lookup, online-user updates, encrypted forwarding,
-  ciphertext logging, and the required relay demonstrations.
-- Together: Test with Alice, Bob, and Carol. Confirm that a normal message
-  reaches Bob, that the relay logs ciphertext, and that clients reject the
-  altered, misrouted, and replayed messages required by the handout.
-- Together: Add the exact relay and demo commands to this README, record the
-  two-minute video, and write the one-to-two-page report.
+- Together: Run the three-client demo by hand in separate terminals and
+  record the two-minute video.
+- Together: Write the one-to-two-page report.
 - Together: Submit the source ZIP and GitHub link. Leave runtime keys,
   passwords, and the instructor reference folder out of the ZIP.

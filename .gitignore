@@ -16,3 +16,5 @@ venv/
 
 # Local chat keys, trusted peers, and message counters
 keys/
+# Relay logs
+*.log
